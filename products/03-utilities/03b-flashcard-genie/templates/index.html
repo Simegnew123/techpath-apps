@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashcard Genie — Study Deck &amp; Quiz Converter</title>
+<style>
+  :root { --bg:#0f1115; --panel:#1a1e26; --line:#2a3040; --txt:#e7eef6; --dim:#9aa5b9; --acc:#7c6cf0; --ok:#2ea36b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; } h1 span { color:var(--acc); }
+  p.sub { color:var(--dim); margin:0 0 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px; }
+  textarea, input, select { width:100%; background:#12151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; margin-top:6px; }
+  textarea { min-height:140px; resize:vertical; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 20px; font-weight:600; cursor:pointer; margin-top:14px; }
+  button:hover { filter:brightness(1.15); }
+  button[data-mode] { background:#2a3040; }
+  button[data-mode].active { background:var(--acc); }
+  #cards { display:none; }
+  .card { background:#12151c; border:1px solid var(--line); border-radius:8px; padding:10px 14px; margin-bottom:8px; font-size:14px; }
+  .card b { color:var(--acc); }
+  .quiz-ans { display:block; width:100%; margin-top:8px; padding:10px; border-radius:8px; background:#12151c; border:1px solid var(--line); cursor:pointer; text-align:left; }
+  .quiz-ans:hover { border-color:var(--acc); }
+  .err { background:#3a1d22; color:#ff9aa2; border:1px solid #5a2a33; border-radius:8px; padding:10px 14px; margin-top:14px; display:none; white-space:pre-wrap; }
+  .hidden { display:none; }
+  .ghost { background:#2a3040; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Flashcard <span>Genie</span></h1>
+  <p class="p-sub">Convert notes or PDFs into study decks, export to Anki, and run a self-scored quiz.</p>
+
+  <div class="panel">
+    <div style="display:flex; gap:8px;">
+      <button data-mode="paste" class="active">Paste text</button>
+      <button data-mode="pdf">Upload PDF</button>
+    </div>
+    <textarea id="text" placeholder="Photosynthesis: process plants use to convert sunlight into glucose.&#10;TCP vs UDP: reliable ordered vs fast no guarantees.&#10;&#10;— or paste paragraphs, we'll split them into Q/A cards —"></textarea>
+    <input type="file" id="pdf" accept=".pdf" class="hidden">
+    <button id="parse">Make cards</button>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="panel" id="cards">
+    <h3 style="margin:0 0 10px">Cards <span class="count"></span> &nbsp;<button class="ghost" id="export">Export to Anki (TSV)</button></h3>
+    <div id="cardlist"></div>
+    <button id="quizbtn">Start quiz</button>
+  </div>
+
+  <div class="panel hidden" id="quizpanel">
+    <h3 style="margin:0 0 6px">Self-scored quiz</h3>
+    <div id="question" style="font-size:17px; font-weight:600; margin:10px 0;"></div>
+    <div id="answers"></div>
+    <div id="quizstat" style="color:var(--dim); margin-top:10px;"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let cards = [];
+let quiz = [];
+let qi = 0, qright = 0, qtotal = 0;
+
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  $('#text').classList.toggle('hidden', b.dataset.mode !== 'paste');
+  $('#pdf').classList.toggle('hidden', b.dataset.mode !== 'pdf');
+});
+
+$('#parse').onclick = async () => {
+  const fd = new FormData();
+  fd.append('text', $('#text').value);
+  const f = $('#pdf').files[0];
+  if (f) fd.append('pdf', f);
+  const r = await fetch('/api/parse', { method:'POST', body: fd });
+  const d = await r.json();
+  if (!r.ok){ showErr(d.error || 'Error'); return; }
+  cards = d.cards;
+  $('#err').style.display = 'none';
+  renderCards();
+  $('#cards').style.display = 'block';
+};
+
+function renderCards(){
+  $('#cardlist').innerHTML = '';
+  cards.slice(0, 30).forEach((c, i) => {
+    const el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = `<b>Q${i+1}:</b> ${escapeHtml(c.front)}<br>${escapeHtml(c.back)}`;
+    $('#cardlist').appendChild(el);
+  });
+  document.querySelector('.count').textContent = `(${cards.length})`;
+}
+
+$('#export').onclick = async () => {
+  const r = await fetch('/api/export', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ cards, tags: 'genie' }) });
+  const blob = await r.blob();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'deck.txt'; a.click();
+};
+
+$('#quizbtn').onclick = () => {
+  quiz = [...cards].sort(() => Math.random() - 0.5);
+  qi = 0; qright = 0; qtotal = 0;
+  $('#quizpanel').classList.remove('hidden');
+  ask();
+};
+
+function ask(){
+  if (qi >= quiz.length){ $('#question').textContent = `Done! ${qright}/${qtotal} correct.`; $('#answers').innerHTML=''; $('#quizstat').textContent=''; return; }
+  const c = quiz[qi];
+  $('#question').textContent = c.front;
+  $('#answers').innerHTML = '';
+  const show = document.createElement('button'); show.className = 'quiz-ans';
+  show.textContent = 'Show answer';
+  show.onclick = () => { $('#answers').innerHTML = ''; const b = document.createElement('button'); b.className='quiz-ans'; b.textContent = c.back; b.onclick = () => { qright++; qtotal++; qi++; ask(); }; $('#answers').appendChild(b); };
+  const skip = document.createElement('button'); skip.className = 'quiz-ans';
+  skip.textContent = 'Skip';
+  skip.onclick = () => { qtotal++; qi++; ask(); };
+  $('#answers').append(show, skip);
+  $('#quizstat').textContent = `card ${qi+1}/${quiz.length}`;
+}
+
+function showErr(m){ const el=$('#err'); el.textContent=m; el.style.display='block'; }
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>

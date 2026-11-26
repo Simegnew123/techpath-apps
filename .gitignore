@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Build artifacts / dist outputs
+dist/
+staging/
+build/
+*.apk
+*.aab
+
+# Generated demo data (test artifacts)
+demo_ledger.csv
+demo_ledger.xlsx
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+
+# Logs
+*.log

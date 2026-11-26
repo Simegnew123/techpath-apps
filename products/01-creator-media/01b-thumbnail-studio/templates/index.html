@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThumbnailLab — Batch Thumbnail & Watermark Studio</title>
+<style>
+  :root { --bg:#0f1115; --panel:#1a1e26; --line:#2a3040; --txt:#e7ecf3; --dim:#9aa5b5; --acc:#ff7a3d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; } h1 span { color:var(--acc); }
+  p.sub { color:var(--dim); margin:0 0 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  label { display:block; color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin:12px 0 6px; }
+  input[type=text], input[type=number], select { width:100%; background:#12151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; }
+  input[type=color] { width:64px; height:36px; border:1px solid var(--line); border-radius:8px; background:#12151c; }
+  input[type=file] { width:100%; font:inherit; color:var(--dim); }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  @media (max-width:600px){ .row{ grid-template-columns:1fr; } }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 20px; font-weight:600; cursor:pointer; margin-top:18px; }
+  button:hover { filter:brightness(1.1); }
+  .err { background:#3a1d22; color:#ff9aa2; border:1px solid #5a2a33; border-radius:12px; padding:10px 14px; margin-top:14px; display:none; }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:28px; text-align:center; color:var(--dim); cursor:pointer; }
+  #drop.drag { border-color:var(--acc); color:var(--acc); }
+  #filelist { margin-top:10px; font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Thumbnail<span>Lab</span></h1>
+  <p class="sub">Batch resize + brand text + watermark. 100% offline.</p>
+
+  <div class="panel">
+    <div id="drop">📁 Drop images here or click to select (multiple)</div>
+    <input type="file" id="images" accept="image/*" multiple hidden>
+    <div id="filelist"></div>
+
+    <label>Target preset</label>
+    <select id="preset">
+      {% for k,label in presets %}<option value="{{ k }}">{{ label }} ({{ {'youtube':'1280×720','tiktok':'1080×1920','instagram':'1080×1080','telegram':'1280×720','square':'512×512'}[k] }})</option>{% endfor %}
+    </select>
+
+    <div class="row">
+      <div><label>Mode</label><select id="mode"><option value="cover">Cover (crop)</option><option value="contain">Contain (fit)</option></select></div>
+      <div><label>Background</label><input type="color" id="bg" value="#101410"></div>
+      <div><label>Border px</label><input type="number" id="border" value="0" min="0" max="60"></div>
+    </div>
+
+    <div class="row">
+      <div><label>Headline</label><input type="text" id="title" placeholder="10 HACKS…"></div>
+      <div><label>Subtitle</label><input type="text" id="subtitle" placeholder="Free template inside"></div>
+      <div><label>Quality</label><input type="number" id="quality" value="90" min="50" max="100"></div>
+    </div>
+
+    <label>Watermark PNG (optional)</label>
+    <input type="file" id="wm" accept="image/png">
+    <div class="row">
+      <div><label>Position</label><select id="wmpos"><option>bottom-right</option><option>top-left</option><option>center</option></select></div>
+      <div></div><div></div>
+    </div>
+
+    <button id="go">Download ZIP</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const drop = $('#drop'), input = $('#images');
+drop.onclick = () => input.click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('drag'); };
+drop.ondragleave = () => drop.classList.remove('drag');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('drag'); input.files = e.dataTransfer.files; showFiles(); };
+input.onchange = showFiles;
+function showFiles(){
+  $('#filelist').textContent = input.files.length ? input.files.length + ' file(s) selected' : '';
+}
+
+$('#go').onclick = async () => {
+  const fd = new FormData();
+  [...input.files].forEach(f => fd.append('images', f));
+  fd.append('preset', $('#preset').value);
+  fd.append('mode', $('#mode').value);
+  fd.append('bg', $('#bg').value);
+  fd.append('border', $('#border').value);
+  fd.append('title', $('#title').value);
+  fd.append('subtitle', $('#subtitle').value);
+  fd.append('quality', $('#quality').value);
+  const wmfile = $('#wm').files[0];
+  if (wmfile) fd.append('watermark', wmfile);
+  if (!input.files.length){ $('#err').textContent = 'Select at least one image.'; $('#err').style.display='block'; return; }
+  try {
+    const r = await fetch('/api/process', { method:'POST', body: fd });
+    if (!r.ok){ const d = await r.json().catch(()=>({})); $('#err').textContent = d.error || 'Error'; $('#err').style.display='block'; return; }
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = wmfile ? 'thumbnails-branded.zip' : 'thumbnails.zip';
+    a.click();
+  } catch(e){ $('#err').textContent = String(e); $('#err').style.display='block'; }
+};
+</script>
+</body>
+</html>

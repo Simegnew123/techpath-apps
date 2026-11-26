@@ -1,0 +1,6 @@
+// SMS Verifier — Android app
+// Auto-reads mobile-money SMS (Telebirr / CBE / HelloCash / M-Pesa),
+// verifies amount + reference against orders, logs to Excel.
+
+rootProject.name = "SmsVerifier"
+include ':app'

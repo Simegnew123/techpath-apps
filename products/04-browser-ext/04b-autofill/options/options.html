@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AutoFill — Settings</title>
+<style>
+  body { background:#0f1115; color:#e7eef6; font:14px system-ui, sans-serif; margin:0; padding:24px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  .card { background:#1a1e26; border:1px solid #2a3040; border-radius:12px; padding:16px; margin-bottom:16px; max-width:640px; }
+  h2 { font-size:15px; margin:0 0 10px; color:#9aa5b9; }
+  input, textarea { width:100%; background:#12151c; color:#e7eef6; border:1px solid #2a3040; border-radius:8px; padding:8px 10px; font:inherit; box-sizing:border-box; margin:4px 0; }
+  textarea { min-height:90px; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  button { background:#7c6cf0; color:#fff; border:0; border-radius:8px; padding:9px 16px; font-weight:600; cursor:pointer; margin:4px 6px 4px 0; }
+  .hint { color:#9aa5b9; font-size:12px; margin-top:6px; }
+  .entry { border:1px solid #2a3040; border-radius:8px; padding:10px; margin-bottom:8px; }
+  .entry .head { color:#9aa5b9; font-size:12px; margin-bottom:4px; }
+</style>
+</head>
+<body>
+<h1>AutoFill — Settings</h1>
+
+<div class="card">
+  <h2>Profiles</h2>
+  <p class="hint">Each profile maps a form field name → value. When you click "Fill" in the popup, matching fields on the page are filled.</p>
+  <div id="profiles"></div>
+  <button onclick="addProfile()">+ New profile</button>
+</div>
+
+<div class="card">
+  <h2>Template tokens</h2>
+  <p class="hint">While typing in a textarea, tokens like {{name}} are expanded to their value (e.g. "{{firstName}} {{lastName}}" → "Abebe Kebede").</p>
+  <div id="tokens"></div>
+  <button onclick="addToken()">+ New token</button>
+</div>
+
+<script src="options.js"></script>
+</body>
+</html>

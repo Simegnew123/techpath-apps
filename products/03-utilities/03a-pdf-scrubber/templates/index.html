@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Scrubber — Privacy Redaction Tool</title>
+<style>
+  :root { --bg:#0f1115; --panel:#1a1e26; --line:#2a3040; --txt:#e7eef6; --dim:#9aa5b5; --acc:#e5484d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width:720px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; } h1 span { color:var(--acc); }
+  p.sub { color:var(--dim); margin:0 0 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:11px 20px; font-weight:600; cursor:pointer; margin-top:14px; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:#2a3040; }
+  input[type=file], input[type=text] { width:100%; background:#12151c; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; margin-top:6px; }
+  .matches { margin-top:14px; display:none; }
+  .m { display:flex; gap:8px; align-items:center; padding:7px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  .m input { width:auto; }
+  .m .page { color:var(--dim); min-width:52px; }
+  .m .pat { background:#243356; color:#8fb7ff; border-radius:6px; padding:1px 8px; font-size:12px; }
+  .m .txt { flex:1; color:#ffb3b6; }
+  .err { background:#3a1d22; color:#ff9aa2; border:1px solid #5a2a33; border-radius:8px; padding:10px 14px; margin-top:14px; display:none; }
+  .total { margin-top:10px; color:var(--dim); display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PDF <span>Scrubber</span></h1>
+  <p class="sub">Auto-detect &amp; black out phone numbers, emails, IDs, bank accounts before sharing. Runs 100% locally.</p>
+
+  <div class="panel">
+    <label>PDF file</label>
+    <input type="file" id="pdf" accept=".pdf">
+    <label>Custom regex (optional)</label>
+    <input type="text" id="custom" placeholder="e.g. \b[A-Z]{2}\d{4}\b">
+
+    <button id="scan">Scan document</button>
+    <div class="err" id="err"></div>
+    <div class="total" id="total"></div>
+    <div class="matches" id="matches"></div>
+
+    <button id="redact" class="ghost" style="display:none">Download scrubbed PDF</button>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+$('#scan').onclick = async () => {
+  const fd = new FormData();
+  fd.append('pdf', $('#pdf').files[0]);
+  fd.append('custom', $('#custom').value);
+  const r = await fetch('/api/scan', { method:'POST', body: fd });
+  const d = await r.json();
+  if (!r.ok){ showErr(d.error || 'Error'); return; }
+  $('#err').style.display = 'none';
+  $('#total').style.display = 'block';
+  $('#total').textContent = d.total ? d.total + ' sensitive value(s) found' : 'No sensitive values found — safe to share';
+  const box = $('#matches');
+  box.innerHTML = '';
+  box.style.display = d.matches.length ? 'block' : 'none';
+  d.matches.forEach(m => {
+    const row = document.createElement('div'); row.className = 'm';
+    row.innerHTML = `<input type="checkbox" checked class="sel" data-text="${m.text.replace(/"/g,'&quot;')}">
+                     <span class="page">p${m.page}</span><span class="pat">${m.pattern}</span>
+                     <span class="txt">${m.text}</span> <span class="page">×${m.count}</span>`;
+    box.appendChild(row);
+  });
+  $('#redact').style.display = d.matches.length ? 'block' : 'none';
+};
+$('#redact').onclick = async () => {
+  const fd = new FormData();
+  fd.append('pdf', $('#pdf').files[0]);
+  fd.append('custom', $('#custom').value);
+  document.querySelectorAll('.sel:checked').forEach(c => fd.append('sel', c.dataset.text));
+  const r = await fetch('/api/redact', { method:'POST', body: fd });
+  if (!r.ok){ const d = await r.json().catch(()=>({})); showErr(d.error || 'Error'); return; }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'cleaned_' + ($('#pdf').files[0].name || 'doc.pdf');
+  a.click();
+};
+function showErr(msg){ const e=$('#err'); e.textContent = msg; e.style.display='block'; }
+</script>
+</body>
+</html>
